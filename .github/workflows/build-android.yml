@@ -3,8 +3,7 @@ name: Build Android APK
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,20 +14,33 @@ jobs:
   build:
     name: Build Yerevan Metro Simulator APK
     runs-on: ubuntu-latest
-
     env:
-      GODOT_VERSION: 4.8
-      PROJECT_DIR: YerevanMetroSimulator_1.0.1
+      GODOT_VERSION: "4.8"
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Extract project
+        run: |
+          mkdir -p project-source
+          unzip -q YerevanMetroSimulator_1.0.1.zip -d project-source
+          PROJECT_DIR="$(dirname "$(find project-source -type f -name project.godot -print -quit)")"
+          if [ -z "$PROJECT_DIR" ] || [ ! -f "$PROJECT_DIR/project.godot" ]; then
+            echo "project.godot not found in ZIP"
+            exit 1
+          fi
+          if [ -f export_presets.cfg ]; then
+            cp export_presets.cfg "$PROJECT_DIR/export_presets.cfg"
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT_DIR"
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: "21"
 
       - name: Configure Android SDK
         uses: android-actions/setup-android@v4
@@ -53,17 +65,21 @@ jobs:
           unzip -q templates.tpz -d templates
           cp -r templates/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
 
-      - name: Enable ETC2 ASTC texture compression
+      - name: Enable ETC2 ASTC
         run: |
-          if grep -q '^\[rendering\]' "$PROJECT_DIR/project.godot"; then
-            if grep -q '^textures/vram_compression/import_etc2_astc=' "$PROJECT_DIR/project.godot"; then
-              sed -i 's/^textures\/vram_compression\/import_etc2_astc=.*/textures\/vram_compression\/import_etc2_astc=true/' "$PROJECT_DIR/project.godot"
-            else
-              sed -i '/^\[rendering\]/a textures/vram_compression/import_etc2_astc=true' "$PROJECT_DIR/project.godot"
-            fi
-          else
-            printf '\n[rendering]\ntextures/vram_compression/import_etc2_astc=true\n' >> "$PROJECT_DIR/project.godot"
-          fi
+          python3 - "$PROJECT_DIR/project.godot" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          line = "textures/vram_compression/import_etc2_astc=true"
+          if line not in s:
+              if "[rendering]" in s:
+                  s = s.replace("[rendering]", "[rendering]\n" + line, 1)
+              else:
+                  s += "\n[rendering]\n" + line + "\n"
+              p.write_text(s)
+          PY
 
       - name: Import project
         run: |
@@ -74,7 +90,7 @@ jobs:
           mkdir -p "$PROJECT_DIR/build"
           "$GODOT_BIN" --headless --path "$PROJECT_DIR" --export-debug "Android" "$PROJECT_DIR/build/YerevanMetroSimulator-debug.apk"
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: YerevanMetroSimulator-APK
