@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -30,12 +31,12 @@ jobs:
           java-version: 21
 
       - name: Configure Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install Android packages
         run: |
           yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmdline-tools;latest"
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Download Godot
         run: |
@@ -80,4 +81,3 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/build/*.apk
           if-no-files-found: error
           retention-days: 14
-          
