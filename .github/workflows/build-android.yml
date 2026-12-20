@@ -3,7 +3,8 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -14,6 +15,7 @@ jobs:
   build:
     name: Build Yerevan Metro Simulator APK
     runs-on: ubuntu-latest
+
     env:
       GODOT_VERSION: "4.8"
 
@@ -27,14 +29,14 @@ jobs:
           unzip -q YerevanMetroSimulator_1.0.1.zip -d project-source
           PROJECT_DIR="$(dirname "$(find project-source -type f -name project.godot -print -quit)")"
           if [ -z "$PROJECT_DIR" ] || [ ! -f "$PROJECT_DIR/project.godot" ]; then
-            echo "project.godot not found in ZIP"
+            echo "ERROR: project.godot not found"
             exit 1
           fi
           if [ -f export_presets.cfg ]; then
             cp export_presets.cfg "$PROJECT_DIR/export_presets.cfg"
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT_DIR"
+          echo "Project: $PROJECT_DIR"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -65,7 +67,7 @@ jobs:
           unzip -q templates.tpz -d templates
           cp -r templates/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
 
-      - name: Enable ETC2 ASTC
+      - name: Configure project for Android
         run: |
           python3 - "$PROJECT_DIR/project.godot" <<'PY'
           import sys
@@ -87,13 +89,27 @@ jobs:
 
       - name: Export Android APK
         run: |
-          mkdir -p "$PROJECT_DIR/build"
-          "$GODOT_BIN" --headless --path "$PROJECT_DIR" --export-debug "Android" "$PROJECT_DIR/build/YerevanMetroSimulator-debug.apk"
+          mkdir -p "$RUNNER_TEMP"
+          python3 - "$PROJECT_DIR/export_presets.cfg" "$RUNNER_TEMP/YerevanMetroSimulator-debug.apk" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          output = sys.argv[2]
+          s = p.read_text()
+          import re
+          s, count = re.subn(r'(?m)^export_path=.*$', 'export_path="' + output + '"', s, count=1)
+          if count == 0:
+              raise SystemExit("ERROR: export_path not found in Android export preset")
+          p.write_text(s)
+          PY
+          "$GODOT_BIN" --headless --path "$PROJECT_DIR" --export-debug "Android" "$RUNNER_TEMP/YerevanMetroSimulator-debug.apk"
+          test -s "$RUNNER_TEMP/YerevanMetroSimulator-debug.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: YerevanMetroSimulator-APK
-          path: ${{ env.PROJECT_DIR }}/build/*.apk
+          path: ${{ runner.temp }}/YerevanMetroSimulator-debug.apk
           if-no-files-found: error
           retention-days: 14
+          
