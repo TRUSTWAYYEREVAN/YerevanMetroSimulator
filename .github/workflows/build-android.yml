@@ -46,16 +46,16 @@ jobs:
       - name: Extract simulator project
         run: |
           ZIP_FILE="$(find . -maxdepth 1 -type f -iname '*.zip' ! -name 'YerevanMetroSimulator_Android_Build_Fix.zip' | head -n 1)"
-          test -n "$ZIP_FILE" || { echo "Project ZIP not found in repository root"; exit 1; }
+          test -n "$ZIP_FILE" || { echo "Project ZIP not found"; exit 1; }
           mkdir -p project
           unzip -q "$ZIP_FILE" -d project
           PROJECT_FILE="$(find project -name project.godot -print -quit)"
-          test -n "$PROJECT_FILE" || { echo "project.godot not found in project archive"; exit 1; }
+          test -n "$PROJECT_FILE" || { echo "project.godot not found"; exit 1; }
           PROJECT_DIR="$(dirname "$PROJECT_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           cp export_presets.cfg "$PROJECT_DIR/export_presets.cfg"
 
-      - name: Configure Android SDK path for Godot
+      - name: Configure Android SDK path
         run: |
           mkdir -p "$HOME/.config/godot"
           cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
@@ -65,10 +65,10 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
 
-      - name: Import project resources
+      - name: Import project
         run: godot --headless --editor --path "$PROJECT_DIR" --quit
 
-      - name: Export debug APK
+      - name: Export APK
         run: |
           mkdir -p "$PROJECT_DIR/build"
           godot --headless --path "$PROJECT_DIR" --export-debug "Android" "$PROJECT_DIR/build/YerevanMetroSimulator-debug.apk"
@@ -80,3 +80,4 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/build/YerevanMetroSimulator-debug.apk
           if-no-files-found: error
           retention-days: 14
+          
